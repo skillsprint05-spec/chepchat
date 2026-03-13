@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CipherChat — E2E Encrypted</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap');
+  :root{--bg:#080c10;--surface:#0d1117;--card:#111820;--border:#1e2d3d;--accent:#00d4ff;--accent2:#00ff88;--text:#e6f0ff;--muted:#5a7a99;--sent-bg:#003d52;--recv-bg:#111820;--glow:0 0 24px rgba(0,212,255,0.12)}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;height:100dvh;font-family:'Syne',sans-serif;background:var(--bg);color:var(--text);overflow:hidden;background-image:radial-gradient(ellipse 80% 50% at 50% -20%,rgba(0,212,255,0.07) 0%,transparent 60%)}
+  .screen{display:none;height:100dvh;flex-direction:column}.screen.active{display:flex}
+  #s-land{align-items:center;justify-content:center;padding:1.5rem;gap:0;text-align:center}
+  .logo{font-size:2.8rem;margin-bottom:.6rem;animation:pulse 3s ease-in-out infinite}
+  @keyframes pulse{0%,100%{filter:drop-shadow(0 0 8px rgba(0,212,255,.4))}50%{filter:drop-shadow(0 0 22px rgba(0,212,255,.9))}}
+  .appname{font-size:clamp(1.9rem,8vw,3.2rem);font-weight:800;letter-spacing:-1px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:.3rem}
+  .tagline{font-family:'Space Mono',monospace;font-size:.65rem;color:var(--muted);letter-spacing:3px;text-transform:uppercase;margin-bottom:2.2rem}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.8rem;width:100%;max-width:400px;box-shadow:var(--glow),0 24px 48px rgba(0,0,0,.4)}
+  label{display:block;font-size:.65rem;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
+  input[type=text],textarea{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.7rem 1rem;color:var(--text);font-family:'Space Mono',monospace;font-size:.88rem;outline:none;transition:border-color .2s,box-shadow .2s;margin-bottom:1rem}
+  input[type=text]:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,212,255,.1)}
+  input::placeholder,textarea::placeholder{color:var(--muted)}
+  .btn{width:100%;border:none;border-radius:8px;padding:.8rem;font-family:'Syne',sans-serif;font-weight:700;font-size:.92rem;letter-spacing:.5px;cursor:pointer;transition:transform .1s,box-shadow .2s,opacity .2s;margin-bottom:.6rem}
+  .btn:disabled{opacity:.4;cursor:not-allowed;transform:none!important}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),#0099bb);color:#000}
+  .btn-primary:hover:not(:disabled){box-shadow:0 0 20px rgba(0,212,255,.4);transform:translateY(-1px)}
+  .btn-outline{background:transparent;border:1px solid var(--border);color:var(--muted)}
+  .btn-outline:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .btn-danger{background:transparent;border:1px solid #ff4444;color:#f66}
+  .divider{display:flex;align-items:center;gap:.6rem;margin:.5rem 0 1rem}
+  .divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
+  .divider span{font-family:'Space Mono',monospace;font-size:.62rem;color:var(--muted);letter-spacing:2px}
+  .badge{margin-top:1.2rem;display:flex;align-items:center;justify-content:center;gap:.4rem;font-family:'Space Mono',monospace;font-size:.6rem;color:var(--accent2);letter-spacing:1px}
+  .badge .dot{width:6px;height:6px;border-radius:50%;background:var(--accent2);animation:blink 2s infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+  #s-wait{align-items:center;justify-content:center;padding:2rem;text-align:center;gap:1.2rem}
+  .spinner{width:44px;height:44px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .wait-title{font-size:1.15rem;font-weight:700}
+  .wait-sub{font-family:'Space Mono',monospace;font-size:.65rem;color:var(--muted);letter-spacing:1px;max-width:280px;line-height:1.7}
+  .big-code{font-family:'Space Mono',monospace;font-size:clamp(1.4rem,6vw,2rem);color:var(--accent);letter-spacing:6px;padding:.7rem 1.4rem;background:var(--card);border:1px solid var(--border);border-radius:10px;cursor:pointer;user-select:all;transition:background .2s;word-break:break-all}
+  .big-code:hover{background:#141e2a}
+  .share-box{display:flex;gap:.5rem;width:100%;max-width:360px}
+  .share-box input{flex:1;margin:0;font-size:.8rem;letter-spacing:2px;text-align:center}
+  .share-box .btn{width:auto;padding:.7rem 1rem;margin:0;flex-shrink:0}
+  #s-chat{flex-direction:column}
+  .chat-header{background:var(--surface);border-bottom:1px solid var(--border);padding:.75rem 1rem;display:flex;align-items:center;gap:.8rem;flex-shrink:0}
+  .avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;color:#000;flex-shrink:0}
+  .hdr-info{flex:1;min-width:0}
+  .hdr-name{font-weight:700;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hdr-status{font-family:'Space Mono',monospace;font-size:.58rem;color:var(--accent2);letter-spacing:1px;display:flex;align-items:center;gap:.3rem}
+  .hdr-status .sdot{width:5px;height:5px;border-radius:50%;background:var(--accent2)}
+  .hdr-actions{display:flex;gap:.4rem}
+  .icon-btn{background:none;border:none;color:var(--muted);font-size:1rem;cursor:pointer;padding:.35rem;border-radius:6px;transition:color .2s,background .2s}
+  .icon-btn:hover{color:var(--accent);background:rgba(0,212,255,.07)}
+  .enc-bar{background:rgba(0,255,136,.05);border-bottom:1px solid rgba(0,255,136,.1);padding:.3rem 1rem;font-family:'Space Mono',monospace;font-size:.58rem;color:var(--accent2);letter-spacing:1px;text-align:center;flex-shrink:0}
+  .msgs{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.45rem;scroll-behavior:smooth}
+  .msgs::-webkit-scrollbar{width:3px}.msgs::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+  .mw{display:flex;flex-direction:column;max-width:min(78%,380px);animation:fadein .22s ease}
+  @keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .mw.sent{align-self:flex-end;align-items:flex-end}.mw.recv{align-self:flex-start;align-items:flex-start}
+  .bubble{padding:.55rem .85rem;border-radius:14px;font-size:.88rem;line-height:1.5;word-break:break-word}
+  .sent .bubble{background:var(--sent-bg);border:1px solid rgba(0,212,255,.18);border-bottom-right-radius:4px;color:#c8e8ff}
+  .recv .bubble{background:var(--recv-bg);border:1px solid var(--border);border-bottom-left-radius:4px}
+  .meta{font-family:'Space Mono',monospace;font-size:.52rem;color:var(--muted);margin-top:.18rem;display:flex;align-items:center;gap:.25rem}
+  .sys{text-align:center;font-family:'Space Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:1px;padding:.35rem 0;display:flex;align-items:center;gap:.5rem;justify-content:center}
+  .sys::before,.sys::after{content:'';flex:1;max-width:50px;height:1px;background:var(--border)}
+  .key-note{text-align:center;margin:.4rem auto;font-family:'Space Mono',monospace;font-size:.58rem;color:var(--accent2);letter-spacing:1.5px;padding:.45rem .9rem;border:1px solid rgba(0,255,136,.18);border-radius:6px;background:rgba(0,255,136,.04);max-width:340px;animation:fadein .5s ease}
+  .input-area{background:var(--surface);border-top:1px solid var(--border);padding:.7rem .9rem;display:flex;gap:.55rem;align-items:flex-end;flex-shrink:0}
+  textarea#mi{flex:1;border-radius:18px;resize:none;max-height:110px;overflow-y:auto;padding:.6rem .9rem;font-size:.88rem;line-height:1.45;margin:0}
+  .send-btn{width:38px;height:38px;flex-shrink:0;background:linear-gradient(135deg,var(--accent),#0099bb);border:none;border-radius:50%;color:#000;font-size:.95rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .1s,box-shadow .2s}
+  .send-btn:hover{box-shadow:0 0 14px rgba(0,212,255,.4);transform:scale(1.06)}.send-btn:active{transform:scale(.94)}
+  .send-btn:disabled{opacity:.35;cursor:not-allowed;transform:none}
+  #status-bar{position:fixed;top:0;left:0;right:0;background:rgba(255,100,50,.85);color:#fff;font-family:'Space Mono',monospace;font-size:.65rem;letter-spacing:1px;text-align:center;padding:.35rem;z-index:999;display:none}
+  #toast{position:fixed;bottom:70px;left:50%;transform:translateX(-50%) translateY(14px);background:var(--card);border:1px solid var(--accent);border-radius:8px;padding:.5rem 1.1rem;font-family:'Space Mono',monospace;font-size:.65rem;color:var(--accent);letter-spacing:1px;opacity:0;transition:all .25s;pointer-events:none;z-index:200;white-space:nowrap}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media(min-width:700px){body{align-items:center;justify-content:center}#s-chat{width:100%;max-width:660px;height:min(90dvh,700px);border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:var(--glow),0 32px 64px rgba(0,0,0,.5)}#s-wait,#s-land{height:100dvh}}
+  @media(max-width:420px){.mw{max-width:88%}.card{padding:1.3rem}}
+</style>
+</head>
+<body>
+<div id="status-bar"></div>
+<div id="toast"></div>
+
+<div class="screen active" id="s-land">
+  <div class="logo">🔐</div>
+  <div class="appname">CipherChat</div>
+  <p class="tagline">Global · Peer-to-Peer · E2E Encrypted</p>
+  <div class="card">
+    <label>Your Display Name</label>
+    <input type="text" id="inp-name" placeholder="Enter your name…" maxlength="28" autocomplete="off">
+    <button class="btn btn-primary" id="btn-create">⚡ Create New Room</button>
+    <div class="divider"><span>OR</span></div>
+    <label>Room Code (from your friend)</label>
+    <input type="text" id="inp-code" placeholder="Paste room code here…" autocomplete="off" style="letter-spacing:3px;text-transform:uppercase;text-align:center;font-size:1rem;">
+    <button class="btn btn-outline" id="btn-join">🔗 Join Room</button>
+    <div class="badge"><div class="dot"></div>AES-256-GCM · ECDH P-256 · WebRTC P2P</div>
+  </div>
+</div>
+
+<div class="screen" id="s-wait">
+  <div class="spinner"></div>
+  <div class="wait-title" id="wait-title">Creating your room…</div>
+  <div class="big-code" id="big-code" style="display:none"></div>
+  <div class="share-box" id="share-box" style="display:none">
+    <input type="text" id="share-inp" readonly>
+    <button class="btn btn-primary" id="btn-copy-link" style="font-size:.78rem;">Copy Link</button>
+  </div>
+  <div class="wait-sub" id="wait-sub">Connecting to network…</div>
+  <button class="btn btn-danger" id="btn-cancel-wait" style="max-width:200px;font-size:.8rem;margin-top:.5rem;">Cancel</button>
+</div>
+
+<div class="screen" id="s-chat">
+  <div class="chat-header">
+    <div class="avatar" id="peer-av">?</div>
+    <div class="hdr-info">
+      <div class="hdr-name" id="peer-nm">Connecting…</div>
+      <div class="hdr-status"><div class="sdot"></div><span id="peer-st">establishing secure channel</span></div>
+    </div>
+    <div class="hdr-actions">
+      <button class="icon-btn" id="btn-info" title="Copy room code">🔑</button>
+      <button class="icon-btn" id="btn-leave" title="Leave">✕</button>
+    </div>
+  </div>
+  <div class="enc-bar">🔒 End-to-End Encrypted — only you and your peer can read these messages</div>
+  <div class="msgs" id="msgs"></div>
+  <div class="input-area">
+    <textarea id="mi" placeholder="Type a message…" rows="1" disabled></textarea>
+    <button class="send-btn" id="send-btn" disabled>➤</button>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const toast=(msg,d=2200)=>{const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),d)};
+const showScreen=id=>{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));$(id).classList.add('active')};
+
+let myName='',peerName='',roomCode='';
+let peer=null,conn=null;
+let myECDH=null,sharedAES=null;
+let isHost=false,handshakeDone=false;
+
+// URL param auto-fill
+const urlParams=new URLSearchParams(location.search);
+const roomFromURL=urlParams.get('room');
+if(roomFromURL)$('inp-code').value=roomFromURL;
+
+// ── Crypto ──
+async function genECDH(){return crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey'])}
+async function exportPub(k){const r=await crypto.subtle.exportKey('raw',k);return btoa(String.fromCharCode(...new Uint8Array(r)))}
+async function importPub(b){const r=Uint8Array.from(atob(b),c=>c.charCodeAt(0));return crypto.subtle.importKey('raw',r,{name:'ECDH',namedCurve:'P-256'},true,[])}
+async function deriveAES(priv,pub){return crypto.subtle.deriveKey({name:'ECDH',public:pub},priv,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function encrypt(text){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},sharedAES,new TextEncoder().encode(text));
+  const out=new Uint8Array(12+ct.byteLength);out.set(iv);out.set(new Uint8Array(ct),12);
+  return btoa(String.fromCharCode(...out));
+}
+async function decrypt(b){
+  const buf=Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},sharedAES,buf.slice(12));
+  return new TextDecoder().decode(pt);
+}
+
+// ── UI ──
+function addMsg(text,type,from){
+  const a=$('msgs'),w=document.createElement('div');w.className='mw '+type;
+  const b=document.createElement('div');b.className='bubble';b.textContent=text;
+  const m=document.createElement('div');m.className='meta';
+  const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  m.innerHTML='🔒 '+(type==='sent'?'You':from)+' · '+t;
+  w.append(b,m);a.appendChild(w);a.scrollTop=a.scrollHeight;
+}
+function addSys(text){const a=$('msgs'),el=document.createElement('div');el.className='sys';el.textContent=text;a.appendChild(el);a.scrollTop=a.scrollHeight}
+function addKeyNote(){const a=$('msgs'),el=document.createElement('div');el.className='key-note';el.textContent='🔑 ECDH Key Exchange Complete · AES-256-GCM Active · Secure Channel Established';a.appendChild(el);a.scrollTop=a.scrollHeight}
+function enableChat(){$('mi').disabled=false;$('send-btn').disabled=false;$('mi').focus()}
+function setStatus(name,st){$('peer-nm').textContent=name;$('peer-av').textContent=name.charAt(0).toUpperCase();$('peer-st').textContent=st}
+
+// ── PeerJS ──
+function makePeer(id){
+  return new Peer(id,{
+    host:'0.peerjs.com',port:443,path:'/',secure:true,
+    config:{iceServers:[
+      {urls:'stun:stun.l.google.com:19302'},
+      {urls:'stun:stun1.l.google.com:19302'},
+      {urls:'stun:global.stun.twilio.com:3478'}
+    ]}
+  });
+}
+
+function genCode(){
+  const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s='';for(let i=0;i<6;i++)s+=c[Math.floor(Math.random()*c.length)];return s;
+}
+
+// ── Host ──
+async function startHost(name){
+  myName=name;isHost=true;handshakeDone=false;
+  showScreen('s-wait');
+  $('wait-title').textContent='Setting up your room…';
+  $('wait-sub').textContent='Connecting to network…';
+  myECDH=await genECDH();
+  const code=genCode();roomCode=code;
+  peer=makePeer('cipherchat2_'+code);
+  peer.on('open',()=>{
+    $('big-code').textContent=code;$('big-code').style.display='block';
+    const url=location.href.split('?')[0]+'?room='+code;
+    $('share-inp').value=url;$('share-box').style.display='flex';
+    $('wait-title').textContent='Waiting for peer…';
+    $('wait-sub').textContent='Share the code or link. The chat starts when they join.';
+    $('status-bar').style.display='none';
+  });
+  peer.on('connection',c=>{conn=c;setupConn()});
+  peer.on('error',e=>showErr(e));
+  peer.on('disconnected',()=>peer.reconnect());
+}
+
+// ── Guest ──
+async function startGuest(name,code){
+  myName=name;isHost=false;handshakeDone=false;roomCode=code;
+  showScreen('s-wait');
+  $('wait-title').textContent='Joining room…';
+  $('wait-sub').textContent='Connecting to peer…';
+  $('big-code').style.display='none';$('share-box').style.display='none';
+  myECDH=await genECDH();
+  const gid='cipherchat2_g_'+Math.random().toString(36).slice(2,10);
+  peer=makePeer(gid);
+  peer.on('open',()=>{
+    $('status-bar').style.display='none';
+    conn=peer.connect('cipherchat2_'+code.toUpperCase(),{reliable:true});
+    setupConn();
+  });
+  peer.on('error',e=>{
+    if(e.type==='peer-unavailable'){$('wait-title').textContent='Room not found';$('wait-sub').textContent='Double-check the code and try again.';}
+    else showErr(e);
+  });
+}
+
+function showErr(e){
+  $('status-bar').textContent='⚠ '+( e.message||e.type||'Connection error');
+  $('status-bar').style.display='block';
+}
+
+// ── Shared connection handler ──
+function setupConn(){
+  conn.on('open',async()=>{
+    const pub=await exportPub(myECDH.publicKey);
+    conn.send(JSON.stringify({type:'hello',name:myName,pub}));
+  });
+  conn.on('data',async raw=>{
+    let msg;try{msg=JSON.parse(raw)}catch{return}
+    if(msg.type==='hello'&&!handshakeDone){
+      peerName=msg.name;
+      const theirPub=await importPub(msg.pub);
+      sharedAES=await deriveAES(myECDH.privateKey,theirPub);
+      // host sends hello back so guest can also derive
+      if(isHost){const pub=await exportPub(myECDH.publicKey);conn.send(JSON.stringify({type:'hello',name:myName,pub}))}
+      handshakeDone=true;
+      showScreen('s-chat');
+      setStatus(peerName,'end-to-end encrypted · online');
+      addKeyNote();addSys('You are now chatting with '+peerName);
+      enableChat();
+    } else if(msg.type==='chat'){
+      if(!sharedAES)return;
+      try{const plain=await decrypt(msg.ct);addMsg(plain,'recv',peerName)}
+      catch{addSys('[Decryption error]')}
+    } else if(msg.type==='leave'){
+      addSys(peerName+' left the chat');
+      setStatus(peerName,'disconnected');
+      $('mi').disabled=true;$('send-btn').disabled=true;
+    }
+  });
+  conn.on('close',()=>{
+    if($('s-chat').classList.contains('active')){
+      addSys('Connection closed');setStatus(peerName,'disconnected');
+      $('mi').disabled=true;$('send-btn').disabled=true;
+    }
+  });
+  conn.on('error',e=>console.error(e));
+}
+
+// ── Send ──
+async function sendMsg(){
+  const mi=$('mi'),text=mi.value.trim();
+  if(!text||!sharedAES||!conn)return;
+  mi.value='';mi.style.height='auto';
+  try{const ct=await encrypt(text);conn.send(JSON.stringify({type:'chat',ct}));addMsg(text,'sent')}
+  catch{toast('Encryption error')}
+}
+
+// ── Leave ──
+function leave(){
+  try{conn&&conn.send(JSON.stringify({type:'leave',name:myName}))}catch{}
+  try{conn&&conn.close()}catch{}
+  try{peer&&peer.destroy()}catch{}
+  conn=null;peer=null;sharedAES=null;myECDH=null;handshakeDone=false;
+  $('msgs').innerHTML='';$('mi').disabled=true;$('send-btn').disabled=true;
+  $('status-bar').style.display='none';
+  showScreen('s-land');
+}
+
+// ── Events ──
+$('btn-create').addEventListener('click',()=>{
+  const n=$('inp-name').value.trim();
+  if(!n){toast('Enter your name');return}startHost(n);
+});
+$('btn-join').addEventListener('click',()=>{
+  const n=$('inp-name').value.trim(),c=$('inp-code').value.trim().toUpperCase();
+  if(!n){toast('Enter your name');return}
+  if(c.length<4){toast('Enter the room code');return}
+  startGuest(n,c);
+});
+$('btn-cancel-wait').addEventListener('click',()=>{try{peer&&peer.destroy()}catch{}peer=null;showScreen('s-land')});
+$('btn-leave').addEventListener('click',leave);
+$('btn-copy-link').addEventListener('click',()=>{
+  navigator.clipboard.writeText($('share-inp').value).catch(()=>{});
+  toast('Link copied! Share with your contact 🔗');
+});
+$('big-code').addEventListener('click',()=>{
+  navigator.clipboard.writeText($('big-code').textContent).catch(()=>{});
+  toast('Code copied: '+$('big-code').textContent);
+});
+$('btn-info').addEventListener('click',()=>{
+  navigator.clipboard.writeText(roomCode).catch(()=>{});
+  toast('Room: '+roomCode+' (copied)');
+});
+$('send-btn').addEventListener('click',sendMsg);
+$('mi').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMsg()}});
+$('mi').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'});
+$('inp-name').focus();
+</script>
+</body>
+</html>
